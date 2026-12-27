@@ -200,6 +200,19 @@ ElevationResult KODI::PLATFORM::PS5::RequestSandboxOpen(const Config& config)
         Klogf("[kodi-ps5] elevation: %s ended with uncertain completion (%lld ms); "
               "stopping without further requests\n",
               name, static_cast<long long>(elapsedMs));
+        // A daemon may open the sandbox without returning a complete reply
+        // (seen with nexHEN). Re-check the real state for up to 3 seconds;
+        // this sends no further elevation request.
+        for (int i = 0; i < 12; ++i)
+        {
+          if (IsSandboxOpen())
+          {
+            Klogf("[kodi-ps5] elevation: sandbox opened by %s despite uncertain completion\n",
+                  name);
+            return ElevationResult::opened;
+          }
+          std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        }
         return ElevationResult::unsafe;
     }
 

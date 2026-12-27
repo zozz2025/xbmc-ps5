@@ -72,7 +72,7 @@ class PacbrewBootstrapTests(unittest.TestCase):
             result = self.run_bootstrap()
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("BUILD_REACHED", result.stdout)
-            self.assertIn("https://zlib.net/fossils/zlib-", self.recipe.read_text())
+            self.assertIn("https://github.com/madler/zlib/releases/download/", self.recipe.read_text())
             self.assertIn(f"sha256sums=('{CHECKSUM}')", self.recipe.read_text())
             self.assertIn("https://sources.buildroot.net/lua/", self.lua.read_text())
             self.assertIn(f"sha256sums=('{LUA_CHECKSUM}')", self.lua.read_text())

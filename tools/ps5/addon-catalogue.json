@@ -3,7 +3,7 @@
   "runtime": "piers-ps5-1",
   "targets": {
     "peripheral.joystick": {
-      "url": "https://github.com/xbmc/peripheral.joystick", "ref": "Piers",
+      "url": "https://github.com/xbmc/peripheral.joystick", "ref": "afa18f9074b142ae62478aa34767dc465b17103a",
       "addons": {"peripheral.joystick": {"bundled": true, "channel": "testing", "revision": 1}}
     },
     "inputstream.adaptive": {

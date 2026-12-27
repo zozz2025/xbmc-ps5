@@ -39,6 +39,21 @@ sudo -v
 SUDO_KEEPALIVE=$!
 trap 'kill "$SUDO_KEEPALIVE" 2>/dev/null' EXIT
 
+# Download servers occasionally drop connections or return an error page. Discard
+# the untracked top-level downloads and retry; checksums are still enforced.
+fetch_sources() {
+  local attempt file
+  for attempt in 1 2 3 4; do
+    makepkg --verifysource -f && return 0
+    [ "$attempt" -lt 4 ] || return 1
+    echo "==> source download failed (attempt $attempt of 4); retrying"
+    while IFS= read -r -d '' file; do
+      case "$file" in */*) ;; *) rm -f -- "$file";; esac
+    done < <(git ls-files --others -z .)
+    sleep "$((attempt * ${PACBREW_RETRY_DELAY:-15}))"
+  done
+}
+
 # The ordered package list, pulled out of ci-libs.sh itself (comments dropped).
 PKGS=$(sed -n '/^PKGS=(/,/^ *)/p' ci-libs.sh | sed -e 's/^PKGS=(//' -e 's/#.*//' -e 's/)//' | tr -s ' \n' '\n' | sed '/^$/d')
 
@@ -54,7 +69,7 @@ for PKG in $PKGS; do
       || { echo "!! installing $PKG failed"; exit 1; }
     continue
   fi
-  ( cd "$PKG" && rm -f ./*.pkg.tar.gz && rm -rf src pkg && makepkg -c -f -C \
+  ( cd "$PKG" && rm -f ./*.pkg.tar.gz && rm -rf src pkg && fetch_sources && makepkg -c -f -C \
       && sudo pacman --config "$REPO/pacman.conf" --noconfirm -U ./ps5-payload-*.pkg.tar.gz ) \
     || { echo "!! $PKG failed; fix and re-run: $0 $PKG${END:+ $END}   (REUSE=1 if only the install step failed)"; exit 1; }
   [ "$PKG" = "$END" ] && break

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 
 HERE = ps5_test_paths.HERE
@@ -75,6 +76,35 @@ class PacbrewBootstrapTests(unittest.TestCase):
             self.assertIn(f"sha256sums=('{CHECKSUM}')", self.recipe.read_text())
             self.assertIn("https://sources.buildroot.net/lua/", self.lua.read_text())
             self.assertIn(f"sha256sums=('{LUA_CHECKSUM}')", self.lua.read_text())
+
+    def fake_download(self, failures):
+        (self.bin / "makepkg").write_text(
+            "#!/bin/sh\n"
+            'if [ "$1" = --verifysource ]; then\n'
+            '  [ ! -e source.tar.gz ] || { echo STALE_DOWNLOAD; exit 1; }\n'
+            '  echo attempt >> "$ATTEMPTS"; touch source.tar.gz\n'
+            f'  [ "$(wc -l < "$ATTEMPTS")" -gt {failures} ]; exit\n'
+            "fi\necho BUILD_REACHED; touch ps5-payload-fixture.pkg.tar.gz\n")
+        subprocess.run(["git", "-C", str(self.repo), "add", "."], check=True)
+        attempts = self.root / "attempts"
+        environment = {"ATTEMPTS": str(attempts), "PACBREW_RETRY_DELAY": "0"}
+        with unittest.mock.patch.dict(os.environ, environment):
+            result = self.run_bootstrap()
+        return result, len(attempts.read_text().splitlines())
+
+    def test_failed_download_is_discarded_and_retried(self):
+        result, attempts = self.fake_download(2)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(attempts, 3)
+        self.assertNotIn("STALE_DOWNLOAD", result.stdout)
+        self.assertIn("BUILD_REACHED", result.stdout)
+        self.assertTrue(self.recipe.is_file())
+
+    def test_persistent_download_failure_stops_before_building(self):
+        result, attempts = self.fake_download(99)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(attempts, 4)
+        self.assertNotIn("BUILD_REACHED", result.stdout)
 
     def test_incompatible_recipe_is_preserved_and_stops_before_building(self):
         self.recipe.write_text("unrecognized recipe\n")
